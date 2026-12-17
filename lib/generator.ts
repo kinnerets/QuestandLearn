@@ -254,6 +254,20 @@ function gradeRules(grade: string): string {
 - בלי ז׳רגון מקצועי, עסקי או אקדמי מורכב. הבן/הרעיון חשוב יותר מהמונח.`;
 }
 
+/** A fill-in (type_in) question is only fair if its answer is short and closed -
+ *  one word, a number, a short fixed phrase. An open answer (a translation, a whole
+ *  sentence, "in your own words") has many correct forms that exact-match grading
+ *  rejects, so the child is marked wrong for a correct answer. Detect those. */
+export function ungradeableTypeIn(stem: string, answers: string[]): boolean {
+  const words = answers.reduce((m, a) => Math.max(m, a.trim().split(/\s+/).filter(Boolean).length), 0);
+  if (words > 3) return true;                                   // a phrase/sentence, not a closed answer
+  if (answers.some((a) => a.trim().length > 24)) return true;   // long even if few "words"
+  // Stems that ask to translate / write a sentence / answer in own words.
+  const open = /תרגמ|תרגום|כתב[יו]?\s+(?:משפט|בעברית|באנגלית|את\s+המשמעות|את\s+המשפט)|נסח|במילים שלך|translate|write (?:a|the|your) (?:sentence|answer)|in your own words/i;
+  if (open.test(stem)) return true;
+  return false;
+}
+
 /** Generate fresh questions for one topic, skipping anything already in the bank. */
 export async function generateForTopic(topicId: string, count = GENERATE): Promise<GenResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -410,6 +424,7 @@ ${groundTruthFor(topic.subject, topic.grade)}
       if (!allowTypeIn) continue; // no fill-in for abstract subjects (avoids "name the concept")
       const answers = Array.isArray(raw.answers) ? raw.answers.map((a) => String(a).trim()).filter(Boolean) : [];
       if (!answers.length) continue;
+      if (ungradeableTypeIn(stem, answers)) continue; // open-ended -> exact-match would reject correct answers
       type = 'type_in';
       payload = { ...base, answers };
       vi = { stem, qtype: 'type_in', answers };
@@ -621,6 +636,34 @@ export async function revalidateExisting(maxTopics = 4): Promise<{ checked: numb
         await sb.from('questions_bank').update({ verification_status: 'auto_flagged', payload }).eq('id', q.id);
         out.flagged += 1;
       }
+    }
+    return out;
+  } catch {
+    return out;
+  }
+}
+
+/**
+ * Deterministic, whole-bank sweep that hides open-ended type_in questions a
+ * previous generation let through (sentence translations, "write a sentence"),
+ * which exact-match grading rejects even for a correct answer. Cheap - no LLM.
+ */
+export async function flagUngradeableTypeIn(): Promise<{ flagged: number }> {
+  const out = { flagged: 0 };
+  const sb = getSupabase();
+  if (!sb) return out;
+  try {
+    const { data } = await sb.from('questions_bank')
+      .select('id,payload').eq('type', 'type_in').eq('verification_status', 'auto_passed').limit(1000);
+    for (const q of data ?? []) {
+      const p = (q.payload ?? {}) as { stem?: string; answers?: unknown[] };
+      const stem = String(p.stem ?? '');
+      const answers = Array.isArray(p.answers) ? p.answers.map((a) => String(a)) : [];
+      if (!stem || !answers.length || !ungradeableTypeIn(stem, answers)) continue;
+      await sb.from('questions_bank')
+        .update({ verification_status: 'auto_flagged', payload: { ...p, flag_reason: 'type_in פתוח מדי - נפסל אוטומטית' } })
+        .eq('id', q.id as string);
+      out.flagged += 1;
     }
     return out;
   } catch {
