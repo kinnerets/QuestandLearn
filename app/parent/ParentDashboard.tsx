@@ -9,6 +9,7 @@ import { TaskApprovalsPanel } from './TaskApprovalsPanel';
 import { SubtopicFocusPanel } from './SubtopicFocusPanel';
 import { CoinAdjustPanel } from './CoinAdjustPanel';
 import { EnglishSeedPanel } from './EnglishSeedPanel';
+import { ReportsPanel } from './ReportsPanel';
 import { InterestsViewPanel } from './InterestsViewPanel';
 import { CapiLogPanel } from './CapiLogPanel';
 import { AssessmentsPanel } from './AssessmentsPanel';
@@ -67,6 +68,7 @@ export function ParentDashboard({ kids }: { kids: Kid[] }) {
 
         {/* ── Family-wide management (shared by both girls) ── */}
         <div className="parent-section-label">כללי - לשתי הבנות</div>
+        <ReportsPanel />
         <EnglishSeedPanel />
         <TasksPanel />
         <RewardsPanel />

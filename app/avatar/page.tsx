@@ -182,7 +182,9 @@ function Chips<T extends string | null>({
           const value = o.id as string;
           const locked = !!o.premium && !(owned?.has(value));
           const item = shopByValue?.get(value);
-          const isBuying = buying === value;
+          // Guard against the "none" option (value null): buying starts as null too,
+          // so a bare `buying === value` would leave that chip permanently disabled.
+          const isBuying = value != null && buying === value;
           return (
             <button key={o.id ?? 'none'}
               className={`chip${current === o.id ? ' on' : ''}${locked ? ' locked' : ''}`}

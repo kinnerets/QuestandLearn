@@ -463,6 +463,63 @@ export async function adjustChildCoins(childId: string, delta: number): Promise<
   }
 }
 
+export interface ProblemReport {
+  id: string; childName: string | null; path: string | null; kind: string | null;
+  note: string | null; resolved: boolean; createdAt: string;
+}
+
+/** Store an in-app problem report (a broken control, a bad question, etc.) with
+ *  whatever context the app captured, so a parent sees real issues as they happen. */
+export async function addProblemReport(
+  path: string, kind: string, note: string, childId?: string,
+): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+  try {
+    let childName: string | null = null;
+    if (childId) { const c = await getChildProfileById(childId); childName = c?.name ?? null; }
+    const { error } = await sb.from('problem_reports').insert({
+      child_id: childId ?? null, child_name: childName,
+      path: path.slice(0, 200), kind: kind.slice(0, 40), note: note.slice(0, 600),
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/** Recent problem reports for the parent review list. */
+export async function getProblemReports(limit = 40): Promise<ProblemReport[]> {
+  const sb = getSupabase();
+  if (!sb) return [];
+  try {
+    const { data } = await sb.from('problem_reports')
+      .select('id,child_name,path,kind,note,resolved,created_at')
+      .order('created_at', { ascending: false }).limit(limit);
+    return (data ?? []).map((r) => ({
+      id: r.id as string, childName: (r.child_name as string) ?? null, path: (r.path as string) ?? null,
+      kind: (r.kind as string) ?? null, note: (r.note as string) ?? null,
+      resolved: !!r.resolved, createdAt: r.created_at as string,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Parent: mark a report handled (or delete it). */
+export async function resolveProblemReport(id: string, remove = false): Promise<boolean> {
+  const sb = getSupabase();
+  if (!sb) return false;
+  try {
+    const { error } = remove
+      ? await sb.from('problem_reports').delete().eq('id', id)
+      : await sb.from('problem_reports').update({ resolved: true }).eq('id', id);
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 /** Load Lia's grade-5 English test practice (vocabulary, numbers, months+seasons,
  *  To Be) into the bank in one tap - so a parent needn't run SQL. Idempotent: a
  *  topic that already has questions is left untouched. Returns per-topic counts. */

@@ -3,6 +3,7 @@ import { Rubik, Assistant } from 'next/font/google';
 import './globals.css';
 import { CapiFab } from '@/components/CapiFab';
 import { MenuFab } from '@/components/MenuFab';
+import { ReportFab } from '@/components/ReportFab';
 
 const rubik = Rubik({
   subsets: ['hebrew', 'latin'],
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <MenuFab />
         <CapiFab />
+        <ReportFab />
       </body>
     </html>
   );
